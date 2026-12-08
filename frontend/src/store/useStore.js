@@ -184,7 +184,7 @@ export const useStore = create((set, get) => ({
         return
       }
       set((s) => reduce(s, ev))
-      if (END_STATUS[ev.type]) get().loadDatasets()
+      if (END_STATUS[ev.type] || ev.type === 'upload_complete' || ev.type === 'dataset_deleted') get().loadDatasets()
     }
     ws.onclose = () => {
       set({ connected: false, _ws: null })

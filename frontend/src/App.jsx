@@ -11,6 +11,7 @@ import Analysis from './views/Analysis'
 import Detect from './views/Detect'
 import Evidence from './views/Evidence'
 import Logs from './views/Logs'
+import Upload from './views/Upload'
 
 const VIEWS = { overview: Overview, analysis: Analysis, live: LiveRun, detect: Detect, evidence: Evidence, logs: Logs,
   anomalies: Evidence, templates: Evidence }
@@ -31,9 +32,10 @@ export default function App() {
 
   // no dataset in the URL: the home page
   if (!ds) return <Landing />
-  const View = VIEWS[view] || Overview
+  const isNew = ds === 'new'
+  const View = isNew ? Upload : (VIEWS[view] || Overview)
   return (
-    <Shell ds={ds} view={view}>
+    <Shell ds={ds} view={isNew ? 'upload' : view}>
       {datasets.length === 0 ? (
         <Empty title="Backend not reachable">Start the API: .venv/Scripts/python -m uvicorn backend.main:app --port 8000</Empty>
       ) : (

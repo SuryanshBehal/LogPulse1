@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import clsx from 'clsx'
-import { CircleAlert, Gauge, Lightbulb, Play, ShieldCheck, TriangleAlert, UserCheck } from 'lucide-react'
+import { CircleAlert, Gauge, Lightbulb, Play, ShieldCheck, Trash2, TriangleAlert, UserCheck } from 'lucide-react'
 import { Button, Card, CardHead, Cite, Empty, Linked, Reading, Status, Tag } from '../components/ui'
 import { Recommendation } from './Evidence'
 import { ReviewPanel } from './LiveRun'
 import { fmtInt, fmtMs, fmtPct, fmtTime, go, useData } from '../lib/hooks'
-import { runDataset } from '../lib/api'
+import { deleteDataset, runDataset } from '../lib/api'
 import { useStore } from '../store/useStore'
 
 // ---------------------------------------------------------------- briefing
@@ -136,7 +136,11 @@ function Scoreboard({ ds }) {
   return (
     <Card>
       <CardHead title="Scoreboard" note="Detections scored against the dataset's labels." />
-      {!h ? <Empty title="Not scored yet" /> : (
+      {!h ? (
+        <Empty title={e?.labelled === false ? 'Unlabelled log' : 'Not scored yet'}>
+          {e?.labelled === false && 'Uploaded logs have no ground-truth labels, so detections are reported without precision/recall.'}
+        </Empty>
+      ) : (
         <div className="px-5 py-4">
           <p className="text-[12px] text-ink-3">Caught</p>
           <p className="mt-0.5 flex items-baseline gap-2">
@@ -224,10 +228,24 @@ function Agents({ ds }) {
 
 export default function Overview({ ds }) {
   const d = useStore((s) => s.datasets.find((x) => x.id === ds))
+  const loadDatasets = useStore((s) => s.loadDatasets)
   const run = useStore((s) => s.runs[ds])
   const running = run?.status === 'running'
   const p = d?.profile
   const [runError, setRunError] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const remove = async () => {
+    if (!window.confirm(`Delete "${d?.title ?? ds}" and its uploaded files?`)) return
+    setDeleting(true)
+    try {
+      await deleteDataset(ds, true)
+      await loadDatasets()
+      go('new')
+    } catch (e) {
+      setRunError(e.message)
+      setDeleting(false)
+    }
+  }
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
@@ -238,16 +256,23 @@ export default function Overview({ ds }) {
             {p && <>{' · '}<span className="num">{fmtTime(p.start)}</span> to <span className="num">{fmtTime(p.end)}</span> ({p.hours} h)</>}
           </p>
         </div>
-        {running ? (
-          <Button variant="line" onClick={() => go(ds, 'live')}>
-            <span className="w-2 h-2 rounded-full bg-signal pulse-dot" /> Watch the live run
-          </Button>
-        ) : (
-          <Button variant="ink"
-            onClick={() => { setRunError(null); runDataset(ds).then(() => go(ds, 'live')).catch((e) => setRunError(e.message)) }}>
-            <Play size={15} /> Run agents
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {d?.user && (
+            <Button variant="line" disabled={deleting} onClick={remove} className="text-fault border-fault/35 hover:bg-fault-wash">
+              <Trash2 size={15} /> {deleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          )}
+          {running ? (
+            <Button variant="line" onClick={() => go(ds, 'live')}>
+              <span className="w-2 h-2 rounded-full bg-signal pulse-dot" /> Watch the live run
+            </Button>
+          ) : (
+            <Button variant="ink"
+              onClick={() => { setRunError(null); runDataset(ds).then(() => go(ds, 'live')).catch((e) => setRunError(e.message)) }}>
+              <Play size={15} /> Run agents
+            </Button>
+          )}
+        </div>
       </div>
 
       {runError && (
