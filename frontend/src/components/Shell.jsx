@@ -46,7 +46,7 @@ function DatasetPicker({ current, view }) {
   )
 }
 
-function ProviderSwitch({ compact = false }) {
+function ProviderSwitch() {
   const health = useStore((s) => s.health)
   const setProvider = useStore((s) => s.setProvider)
   const [switching, setSwitching] = useState(false)
@@ -70,43 +70,8 @@ function ProviderSwitch({ compact = false }) {
     }
   }
 
-  if (compact) {
-    return (
-      <span className="inline-flex items-center gap-2 text-[12px] whitespace-nowrap">
-        <span className="inline-flex items-center rounded-[6px] border border-paper/25 bg-white/[0.06] p-0.5 text-[11.5px]">
-          {[['local', 'Local', Cpu], ['groq', 'Groq', Cloud]].map(([k, label, Icon]) => {
-            const on = provider === k
-            const disabled = switching || (k === 'groq' && !groqReady)
-            return (
-              <button key={k} type="button" disabled={disabled} onClick={() => toggle(k)}
-                title={k === 'groq'
-                  ? (groqReady ? 'Switch to Groq (privacy-sanitized)' : 'Add GROQ_API_KEY to .env.groq to enable')
-                  : 'Run locally via Ollama (no data leaves this machine)'}
-                className={clsx(
-                  'inline-flex items-center gap-1.5 h-[25px] px-2.5 rounded-[4px] transition-colors leading-none',
-                  on ? (k === 'groq' ? 'bg-[#3fd0bf] text-ink font-semibold shadow-sm' : 'bg-paper text-ink font-semibold shadow-sm')
-                    : 'text-paper/75 hover:text-paper',
-                  disabled && !on && 'opacity-40 cursor-not-allowed',
-                )}>
-                <Icon size={12} /> {label}
-              </button>
-            )
-          })}
-        </span>
-        <span className="num font-medium text-paper/90" title={o?.model || ''}>{modelText}</span>
-        {provider === 'groq' && (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[#3fd0bf]/15 border border-[#3fd0bf]/35 text-[10.5px] text-[#3fd0bf]"
-            title="Privacy guard active: raw log lines withheld, PII/IPs/secrets redacted.">
-            <ShieldCheck size={11} /> sanitized
-          </span>
-        )}
-        {err && <span className="text-[11px] text-[#ff7a9c]">{err}</span>}
-      </span>
-    )
-  }
-
   return (
-    <div className="mt-5 rounded-[8px] border border-rule-2 bg-sheet p-2.5 shadow-[0_1px_0_rgb(26_28_30/0.04)]">
+    <div className="mt-4 rounded-[8px] border border-rule-2 bg-sheet p-2.5 shadow-[0_1px_0_rgb(26_28_30/0.04)]">
       <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
         <span className="text-[11px] font-semibold text-ink-2">AI engine</span>
         {provider === 'groq' ? (
@@ -137,7 +102,7 @@ function ProviderSwitch({ compact = false }) {
           )
         })}
       </div>
-      <p className="mt-2 px-0.5 text-[11px] text-ink-3 truncate num" title={o?.model || ''}>
+      <p className="mt-1.5 px-0.5 text-[11px] text-ink-3 truncate num" title={o?.model || ''}>
         {provider === 'groq' ? `${modelText} · raw lines withheld` : `${modelText} · ${o?.reachable ? 'ready' : 'offline'}`}
       </p>
       {err && <p className="mt-1 px-0.5 text-[11px] text-fault">{err}</p>}
@@ -149,13 +114,19 @@ function InstrumentBar({ ds }) {
   const connected = useStore((s) => s.connected)
   const hb = useStore((s) => s.heartbeat)
   const llm = useStore((s) => s.llm)
+  const health = useStore((s) => s.health)
   const d = useStore((s) => s.datasets.find((x) => x.id === ds))
   const p = d?.profile
+  const o = health?.ollama
+  const modelVal = o?.reachable
+    ? (o.provider === 'groq' ? `${o.model?.split('/').pop()} (Groq)` : o.model)
+    : 'offline'
 
   const items = [
     ['Lines', p ? fmtInt(p.lines) : '—'],
     ['Templates', p ? fmtInt(p.templates) : '—'],
     ['Window', p?.window ?? '—'],
+    ['Model', modelVal],
     ['Model calls', fmtInt(llm.calls)],
     ['Tokens', fmtInt(llm.tokensIn + llm.tokensOut)],
     ['CPU', hb ? `${Math.round(hb.cpu_pct)}%` : '—'],
@@ -163,23 +134,13 @@ function InstrumentBar({ ds }) {
   ]
   return (
     <div className="bg-ink text-paper">
-      <div className="flex items-center gap-x-5 gap-y-1 flex-wrap px-6 lg:px-8 min-h-11 py-1.5 overflow-x-auto">
+      <div className="flex items-center gap-x-6 gap-y-1 flex-wrap px-6 lg:px-8 h-11 overflow-x-auto">
         <span className="inline-flex items-center gap-1.5 text-[12px] font-medium"
           style={{ color: connected ? '#3fd0bf' : '#ff7a9c' }}>
           <span className={clsx('w-1.5 h-1.5 rounded-full', connected ? 'bg-[#3fd0bf] pulse-dot' : 'bg-[#ff7a9c]')} />
           {connected ? 'Live' : 'Reconnecting'}
         </span>
-
-        {items.slice(0, 3).map(([k, v]) => (
-          <span key={k} className="inline-flex items-baseline gap-2 text-[12px] whitespace-nowrap">
-            <span className="text-paper/55">{k}</span>
-            <span className="num font-medium">{v}</span>
-          </span>
-        ))}
-
-        <ProviderSwitch compact />
-
-        {items.slice(3).map(([k, v]) => (
+        {items.map(([k, v]) => (
           <span key={k} className="inline-flex items-baseline gap-2 text-[12px] whitespace-nowrap">
             <span className="text-paper/55">{k}</span>
             <span className="num font-medium">{v}</span>
@@ -193,23 +154,23 @@ function InstrumentBar({ ds }) {
 export function Shell({ ds, view, children }) {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[236px_1fr]">
-      <aside className="hidden lg:flex flex-col sticky top-0 h-screen border-r border-rule px-3 py-5 bg-paper">
+      <aside className="hidden lg:flex flex-col sticky top-0 h-screen overflow-y-auto border-r border-rule px-3 py-4 bg-paper">
         <a href="#/" className="px-2 no-underline" title="Home"><Wordmark /></a>
-        <p className="px-2 mt-1.5 text-[11.5px] text-ink-3">Predictive incident intelligence</p>
+        <p className="px-2 mt-1 text-[11.5px] text-ink-3">Predictive incident intelligence</p>
 
-        <p className="px-2.5 mt-7 mb-2 text-[11px] font-medium text-ink-3">Systems</p>
+        <p className="px-2.5 mt-4 mb-1.5 text-[11px] font-medium text-ink-3">Systems</p>
         <DatasetPicker current={ds} view={view} />
 
         {ds !== 'new' && (
           <>
-            <p className="px-2.5 mt-7 mb-2 text-[11px] font-medium text-ink-3">Views</p>
+            <p className="px-2.5 mt-4 mb-1.5 text-[11px] font-medium text-ink-3">Views</p>
             <nav className="flex flex-col gap-0.5" aria-label="Views">
               {NAV.map((n) => {
                 const Icon = n.icon
                 const on = n.id === view
                 return (
                   <a key={n.id} href={n.soon ? undefined : `#/${ds}/${n.id}`} aria-disabled={n.soon || undefined}
-                    className={clsx('flex items-center gap-2.5 h-9 px-2.5 rounded-[6px] text-[13.5px] no-underline transition-colors',
+                    className={clsx('flex items-center gap-2.5 h-8 px-2.5 rounded-[6px] text-[13.5px] no-underline transition-colors',
                       on ? 'bg-sheet font-medium shadow-[0_0_0_1px_rgb(26_28_30/0.1)]' : n.soon ? 'text-ink-3/70 cursor-default' : 'text-ink-2 hover:bg-ink/[0.05] hover:text-ink')}>
                     <Icon size={16} strokeWidth={1.7} className={on ? 'text-signal' : 'text-ink-3'} />
                     <span className="flex-1">{n.label}</span>
@@ -221,12 +182,11 @@ export function Shell({ ds, view, children }) {
           </>
         )}
 
-        <div className="mt-auto">
-          <ProviderSwitch />
-          <div className="mt-4 px-2.5 pt-3 border-t border-rule text-[11.5px] text-ink-3 leading-relaxed flex gap-2">
-            <ShieldCheck size={15} className="flex-none mt-0.5 text-signal" />
-            <span>Every AI statement cites evidence and is checked by code before it is shown.</span>
-          </div>
+        <ProviderSwitch />
+
+        <div className="mt-auto px-2.5 pt-3 pb-1 border-t border-rule text-[11.5px] text-ink-3 leading-relaxed flex gap-2">
+          <ShieldCheck size={15} className="flex-none mt-0.5 text-signal" />
+          <span>Every AI statement cites evidence and is checked by code before it is shown.</span>
         </div>
       </aside>
 
