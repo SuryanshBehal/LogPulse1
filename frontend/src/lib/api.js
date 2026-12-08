@@ -43,6 +43,8 @@ export async function uploadLogs(formData) {
   return res.json()
 }
 
+export const setProvider = (provider) =>
+  api('/llm/provider', { method: 'POST', body: JSON.stringify({ provider }) })
 export const deleteDataset = (ds, force = false) =>
   api(`/datasets/${ds}?force=${force ? 'true' : 'false'}`, { method: 'DELETE' })
 export const runDataset = (ds) => api(`/datasets/${ds}/run`, { method: 'POST' })

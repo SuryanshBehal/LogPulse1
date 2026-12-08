@@ -85,9 +85,24 @@ def _ds(ds: str) -> str:
 
 # ---------------------------------------------------------------- system
 
+class ProviderIn(BaseModel):
+    provider: str
+
+
 @app.get("/api/health")
 async def health():
     return {"ok": True, "ollama": await llm.health(), "time": time.time()}
+
+
+@app.post("/api/llm/provider")
+async def set_llm_provider(body: ProviderIn):
+    try:
+        llm.set_provider(body.provider)
+    except (ValueError, llm.LLMError) as e:
+        raise HTTPException(400, str(e)) from e
+    h = await llm.health()
+    await events.publish({"type": "provider_changed", "provider": h["provider"], "model": h["model"]})
+    return h
 
 
 @app.get("/api/topology")

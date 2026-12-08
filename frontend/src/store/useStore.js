@@ -143,6 +143,12 @@ export const useStore = create((set, get) => ({
   datasets: [],
   health: null,
 
+  async setProvider(provider) {
+    const ollama = await api('/llm/provider', { method: 'POST', body: JSON.stringify({ provider }) })
+    set((s) => ({ health: { ...(s.health || { ok: true }), ollama } }))
+    return ollama
+  },
+
   async loadDatasets() {
     try {
       const [datasets, health] = await Promise.all([api('/datasets'), api('/health')])
@@ -184,7 +190,7 @@ export const useStore = create((set, get) => ({
         return
       }
       set((s) => reduce(s, ev))
-      if (END_STATUS[ev.type] || ev.type === 'upload_complete' || ev.type === 'dataset_deleted') get().loadDatasets()
+      if (END_STATUS[ev.type] || ev.type === 'upload_complete' || ev.type === 'dataset_deleted' || ev.type === 'provider_changed') get().loadDatasets()
     }
     ws.onclose = () => {
       set({ connected: false, _ws: null })

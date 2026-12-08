@@ -188,7 +188,8 @@ async def advise(ds: str, note: str | None = None, previous: list | None = None,
         r = await llm.chat_json(SYSTEM, user, SCHEMA, max_tokens=650, timeout=TIMEOUT_S, on_progress=on_progress)
         recs = check([dict(x, source="model") for x in r.data.get("recommendations", [])], pack, valid)
         summary = r.data.get("summary", "").strip()
-        meta = {"model": r.model, "ms": r.latency_ms, "tokens_in": r.tokens_in, "tokens_out": r.tokens_out}
+        meta = {"model": r.model, "provider": r.provider, "redacted": sum(r.redactions.values()),
+                "ms": r.latency_ms, "tokens_in": r.tokens_in, "tokens_out": r.tokens_out}
     except llm.LLMError as e:
         meta = {"error": str(e)[:300]}
     incs = _incidents(ds)

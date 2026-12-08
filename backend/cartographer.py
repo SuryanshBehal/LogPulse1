@@ -114,7 +114,7 @@ def select_templates(ds: str) -> list[dict]:
     return [by_id[i] for i in chosen[:MAX_TEMPLATES]]
 
 
-def _prompt(ds: str, batch: list[dict], slots_by_t: dict[int, list[dict]]) -> str:
+def _prompt(ds: str, batch: list[dict], slots_by_t: dict[int, list[dict]], include_raw_example: bool = True) -> str:
     lines = [f"System: {DATASETS[ds]['title']}. {DATASETS[ds]['description']}", "", "Templates:"]
     for t in batch:
         lvl = []
@@ -125,7 +125,8 @@ def _prompt(ds: str, batch: list[dict], slots_by_t: dict[int, list[dict]]) -> st
         lines.append(f"- id {t['id']}: {t['template']}")
         lines.append(f"  seen {t['count']:,} times{(', ' + ', '.join(lvl)) if lvl else ''}; "
                      f"components: {', '.join(t['components'][:3]) or 'unknown'}")
-        lines.append(f"  example line: {t['example'][:220]}")
+        if include_raw_example:
+            lines.append(f"  example line: {t['example'][:220]}")
         for s in slots_by_t.get(t["id"], []):
             lines.append(f"  metric {s['id']}: the number after/near '{s['name']}' "
                          f"(median {s['sample_median']:g}, p95 {s['sample_p95']:g})")
@@ -156,21 +157,28 @@ async def annotate(
             todo.append(t)
 
     calls, failures = 0, []
-    for i in range(0, len(todo), BATCH):
-        batch = todo[i:i + BATCH]
+    online = llm.is_online()
+    batch_size = 16 if online else BATCH
+    for i in range(0, len(todo), batch_size):
+        batch = todo[i:i + batch_size]
         want = {t["id"]: t for t in batch}
         for attempt in (1, 2):
             pending = [t for t in batch if t["id"] not in result]
             if not pending:
                 break
             try:
-                r = await llm.chat_json(SYSTEM, _prompt(ds, pending, slots_by_t), SCHEMA,
-                                        max_tokens=180 * len(pending) + 200, on_progress=on_progress)
+                r = await llm.chat_json(
+                    SYSTEM,
+                    _prompt(ds, pending, slots_by_t, include_raw_example=not online),
+                    SCHEMA,
+                    max_tokens=180 * len(pending) + 200,
+                    on_progress=on_progress,
+                )
             except llm.LLMError as e:
                 failures.append(str(e)[:200])
                 if on_call:
                     await on_call({"ok": False, "error": str(e)[:200], "attempt": attempt,
-                                   "templates": [t["id"] for t in pending]})
+                                   "provider": llm.get_provider(), "templates": [t["id"] for t in pending]})
                 if isinstance(e, llm.LLMConnectionError):
                     break
                 continue
@@ -197,7 +205,8 @@ async def annotate(
             if on_call:
                 await on_call({"ok": True, "attempt": attempt, "ms": r.latency_ms,
                                "tokens_in": r.tokens_in, "tokens_out": r.tokens_out,
-                               "templates": [t["id"] for t in pending], "annotated": got})
+                               "provider": r.provider, "redacted": sum(r.redactions.values()),
+                               "raw_withheld": online, "templates": [t["id"] for t in pending], "annotated": got})
         _save_cache(cache)
 
     payload = {str(k): v for k, v in result.items()}

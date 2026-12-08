@@ -123,7 +123,7 @@ def _streamer(node: str, state: dict, **label):
     async def on_progress(p: dict) -> None:
         await events.broadcast({"type": "llm_stream", "agent": name, "numeral": num, "node": node,
                                 "dataset": state.get("dataset"), "run_id": state.get("run_id"),
-                                "model": llm.MODEL, **label, **p})
+                                "model": llm.active_model(), "provider": llm.get_provider(), **label, **p})
     return on_progress
 
 
@@ -311,7 +311,7 @@ async def write_brief(state: RunState) -> dict:
                 "draft": {"headline": "", "findings": [], "early_signals": [], "watch": []},
                 "draft_meta": {"error": str(e)[:300]}}
     await _emit("llm_call", "brief", state, ok=True, ms=r.latency_ms, tokens_in=r.tokens_in,
-                tokens_out=r.tokens_out, round=rnd)
+                tokens_out=r.tokens_out, provider=r.provider, redacted=sum(r.redactions.values()), round=rnd)
     await _emit("agent_end", "brief", state, ms=round((time.monotonic() - t0) * 1000), round=rnd,
                 summary=f"Draft {rnd}: {len(r.data.get('findings', []))} findings, "
                         f"{len(r.data.get('early_signals', []))} early signals")
@@ -366,7 +366,8 @@ async def advise(state: RunState) -> dict:
         await _emit("llm_call", "advise", state, ok=False, error=res["error"], ms=0, round=rnd)
     else:
         await _emit("llm_call", "advise", state, ok=True, ms=res["ms"], tokens_in=res["tokens_in"],
-                    tokens_out=res["tokens_out"], round=rnd)
+                    tokens_out=res["tokens_out"], provider=res.get("provider"),
+                    redacted=res.get("redacted", 0), round=rnd)
     await _emit("agent_end", "advise", state, ms=round((time.monotonic() - t0) * 1000), round=rnd,
                 summary=f"{len(res['recommendations'])} actions: {res['from_model']} from the model, "
                         f"{res['from_playbook']} from the playbook")

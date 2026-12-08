@@ -268,7 +268,7 @@ function NowWorking({ ds, running }) {
             </div>
             <StreamBox key={`${stream.run_id}-${stream.seq}`} text={stream.text} done={stream.done} />
             <p className="mt-1.5 text-[11px] text-ink-3">
-              {stream.trimmed && 'Earlier output trimmed. '}{stream.model} on this machine, streamed token by token. Not stored in the ledger.
+              {stream.trimmed && 'Earlier output trimmed. '}{stream.model} {stream.provider === 'groq' ? 'via Groq (privacy-sanitized)' : 'on this machine'}, streamed token by token. Not stored in the ledger.
             </p>
           </div>
         )}
@@ -345,6 +345,7 @@ function Usage({ ds }) {
   const session = useStore((s) => s.llm)
   const stream = useStore((s) => s.stream[ds])
   const [rates, setRate] = useRates()
+  const provider = useStore((s) => s.health?.ollama?.provider || 'local')
   const live = stream && !stream.done ? stream.tokens_out || 0 : 0
   const tin = usage?.tokensIn || 0
   const tout = (usage?.tokensOut || 0) + live
@@ -373,7 +374,8 @@ function Usage({ ds }) {
           <Reading label="Model time" value={usage?.ms ? fmtMs(usage.ms) : '—'} />
         </div>
         <div className="mt-4 pt-3 border-t border-rule flex flex-col gap-1.5">
-          <Reading label="Actual cost (local model)" value="$0.00" tone="var(--color-signal)" />
+          <Reading label={provider === 'groq' ? 'Provider' : 'Actual cost (local model)'}
+            value={provider === 'groq' ? 'Groq (sanitized)' : '$0.00'} tone="var(--color-signal)" />
           <Reading label="Cloud-equivalent, this run" value={usd(cloud)} />
           <Reading label="Cloud-equivalent, this session" value={usd(sessionCloud)} />
         </div>
@@ -428,6 +430,7 @@ function FeedItem({ ev }) {
       <p className="text-[12.5px] text-ink-2">
         <span className="font-medium text-ink">{ev.agent}</span> model call {ev.ok ? 'returned' : 'failed'} ·{' '}
         <span className="num">{fmtInt(ev.tokens_in)} in / {fmtInt(ev.tokens_out)} out · {fmtMs(ev.ms)}</span>
+        {ev.provider === 'groq' && <span className="text-signal"> · Groq{ev.redacted ? ` (${ev.redacted} redacted)` : ''}</span>}
         {ev.error && <span className="text-fault"> · {ev.error}</span>}
       </p>
     )

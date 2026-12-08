@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import clsx from 'clsx'
-import { ChartColumn, FileSearch, LayoutDashboard, Plus, Radar, Radio, ScrollText, ShieldCheck } from 'lucide-react'
+import { ChartColumn, Cloud, Cpu, FileSearch, LayoutDashboard, Plus, Radar, Radio, ScrollText, ShieldCheck } from 'lucide-react'
 import { Wordmark } from './ui'
 import { useStore } from '../store/useStore'
 import { fmtInt } from '../lib/hooks'
@@ -45,18 +46,116 @@ function DatasetPicker({ current, view }) {
   )
 }
 
+function ProviderSwitch({ compact = false }) {
+  const health = useStore((s) => s.health)
+  const setProvider = useStore((s) => s.setProvider)
+  const [switching, setSwitching] = useState(false)
+  const [err, setErr] = useState(null)
+
+  const o = health?.ollama
+  const provider = o?.provider || 'local'
+  const groqReady = Boolean(o?.groq_configured)
+  const modelText = o ? (o.reachable ? (o.model?.split('/').pop() || 'online') : 'offline') : '—'
+
+  const toggle = async (next) => {
+    if (switching || next === provider) return
+    setSwitching(true)
+    setErr(null)
+    try {
+      await setProvider(next)
+    } catch (e) {
+      setErr(e.message)
+    } finally {
+      setSwitching(false)
+    }
+  }
+
+  if (compact) {
+    return (
+      <span className="inline-flex items-center gap-2 text-[12px] whitespace-nowrap">
+        <span className="inline-flex items-center rounded-[6px] border border-paper/25 bg-white/[0.06] p-0.5 text-[11.5px]">
+          {[['local', 'Local', Cpu], ['groq', 'Groq', Cloud]].map(([k, label, Icon]) => {
+            const on = provider === k
+            const disabled = switching || (k === 'groq' && !groqReady)
+            return (
+              <button key={k} type="button" disabled={disabled} onClick={() => toggle(k)}
+                title={k === 'groq'
+                  ? (groqReady ? 'Switch to Groq (privacy-sanitized)' : 'Add GROQ_API_KEY to .env.groq to enable')
+                  : 'Run locally via Ollama (no data leaves this machine)'}
+                className={clsx(
+                  'inline-flex items-center gap-1.5 h-[25px] px-2.5 rounded-[4px] transition-colors leading-none',
+                  on ? (k === 'groq' ? 'bg-[#3fd0bf] text-ink font-semibold shadow-sm' : 'bg-paper text-ink font-semibold shadow-sm')
+                    : 'text-paper/75 hover:text-paper',
+                  disabled && !on && 'opacity-40 cursor-not-allowed',
+                )}>
+                <Icon size={12} /> {label}
+              </button>
+            )
+          })}
+        </span>
+        <span className="num font-medium text-paper/90" title={o?.model || ''}>{modelText}</span>
+        {provider === 'groq' && (
+          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-[#3fd0bf]/15 border border-[#3fd0bf]/35 text-[10.5px] text-[#3fd0bf]"
+            title="Privacy guard active: raw log lines withheld, PII/IPs/secrets redacted.">
+            <ShieldCheck size={11} /> sanitized
+          </span>
+        )}
+        {err && <span className="text-[11px] text-[#ff7a9c]">{err}</span>}
+      </span>
+    )
+  }
+
+  return (
+    <div className="mt-5 rounded-[8px] border border-rule-2 bg-sheet p-2.5 shadow-[0_1px_0_rgb(26_28_30/0.04)]">
+      <div className="flex items-center justify-between gap-2 mb-2 px-0.5">
+        <span className="text-[11px] font-semibold text-ink-2">AI engine</span>
+        {provider === 'groq' ? (
+          <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-signal">
+            <ShieldCheck size={11} /> sanitized
+          </span>
+        ) : (
+          <span className="text-[10.5px] text-ink-3">on-device</span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-1 p-0.5 rounded-[6px] border border-rule bg-paper">
+        {[['local', 'Local', Cpu], ['groq', 'Groq', Cloud]].map(([k, label, Icon]) => {
+          const on = provider === k
+          const disabled = switching || (k === 'groq' && !groqReady)
+          return (
+            <button key={k} type="button" disabled={disabled} onClick={() => toggle(k)}
+              title={k === 'groq'
+                ? (groqReady ? 'Use Groq online inference (privacy-sanitized)' : 'Add GROQ_API_KEY to .env.groq to enable')
+                : 'Use local Ollama (nothing leaves this machine)'}
+              className={clsx(
+                'inline-flex items-center justify-center gap-1.5 h-8 rounded-[5px] text-[12.5px] font-medium transition-colors',
+                on ? (k === 'groq' ? 'bg-signal text-white shadow-sm' : 'bg-ink text-paper shadow-sm')
+                  : 'text-ink-2 hover:text-ink hover:bg-ink/[0.04]',
+                disabled && !on && 'opacity-40 cursor-not-allowed',
+              )}>
+              <Icon size={13} /> {label}
+            </button>
+          )
+        })}
+      </div>
+      <p className="mt-2 px-0.5 text-[11px] text-ink-3 truncate num" title={o?.model || ''}>
+        {provider === 'groq' ? `${modelText} · raw lines withheld` : `${modelText} · ${o?.reachable ? 'ready' : 'offline'}`}
+      </p>
+      {err && <p className="mt-1 px-0.5 text-[11px] text-fault">{err}</p>}
+    </div>
+  )
+}
+
 function InstrumentBar({ ds }) {
   const connected = useStore((s) => s.connected)
   const hb = useStore((s) => s.heartbeat)
   const llm = useStore((s) => s.llm)
-  const health = useStore((s) => s.health)
   const d = useStore((s) => s.datasets.find((x) => x.id === ds))
   const p = d?.profile
+
   const items = [
     ['Lines', p ? fmtInt(p.lines) : '—'],
     ['Templates', p ? fmtInt(p.templates) : '—'],
     ['Window', p?.window ?? '—'],
-    ['Model', health?.ollama?.reachable ? health.ollama.model : 'offline'],
     ['Model calls', fmtInt(llm.calls)],
     ['Tokens', fmtInt(llm.tokensIn + llm.tokensOut)],
     ['CPU', hb ? `${Math.round(hb.cpu_pct)}%` : '—'],
@@ -64,13 +163,23 @@ function InstrumentBar({ ds }) {
   ]
   return (
     <div className="bg-ink text-paper">
-      <div className="flex items-center gap-x-6 gap-y-1 flex-wrap px-6 lg:px-8 h-11 overflow-x-auto">
+      <div className="flex items-center gap-x-5 gap-y-1 flex-wrap px-6 lg:px-8 min-h-11 py-1.5 overflow-x-auto">
         <span className="inline-flex items-center gap-1.5 text-[12px] font-medium"
           style={{ color: connected ? '#3fd0bf' : '#ff7a9c' }}>
           <span className={clsx('w-1.5 h-1.5 rounded-full', connected ? 'bg-[#3fd0bf] pulse-dot' : 'bg-[#ff7a9c]')} />
           {connected ? 'Live' : 'Reconnecting'}
         </span>
-        {items.map(([k, v]) => (
+
+        {items.slice(0, 3).map(([k, v]) => (
+          <span key={k} className="inline-flex items-baseline gap-2 text-[12px] whitespace-nowrap">
+            <span className="text-paper/55">{k}</span>
+            <span className="num font-medium">{v}</span>
+          </span>
+        ))}
+
+        <ProviderSwitch compact />
+
+        {items.slice(3).map(([k, v]) => (
           <span key={k} className="inline-flex items-baseline gap-2 text-[12px] whitespace-nowrap">
             <span className="text-paper/55">{k}</span>
             <span className="num font-medium">{v}</span>
@@ -112,9 +221,12 @@ export function Shell({ ds, view, children }) {
           </>
         )}
 
-        <div className="mt-auto px-2.5 pt-4 border-t border-rule text-[11.5px] text-ink-3 leading-relaxed flex gap-2">
-          <ShieldCheck size={15} className="flex-none mt-0.5 text-signal" />
-          <span>Every AI statement cites evidence and is checked by code before it is shown.</span>
+        <div className="mt-auto">
+          <ProviderSwitch />
+          <div className="mt-4 px-2.5 pt-3 border-t border-rule text-[11.5px] text-ink-3 leading-relaxed flex gap-2">
+            <ShieldCheck size={15} className="flex-none mt-0.5 text-signal" />
+            <span>Every AI statement cites evidence and is checked by code before it is shown.</span>
+          </div>
         </div>
       </aside>
 
